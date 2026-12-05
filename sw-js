@@ -1,12 +1,12 @@
-// عامل الخلفية: يستلم إشعارات طلبات الإجازة حتى لو التطبيق مسدود
-var V = 'fd-v1';
+// عامل الخلفية: يستلم إشعارات النظام حتى لو التطبيق مسدود
+var V = 'fd-v2';
 self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(V).then(function (c) { return c.addAll(['./', 'manifest.json', 'icon.png']); }).catch(function () {}));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== V && k !== 'fd-push'; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== V; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 // ملفات الصفحة نفسها: من النت أولاً، وإذا ماكو نت من النسخة المحفوظة
@@ -19,20 +19,12 @@ self.addEventListener('fetch', function (e) {
   }).catch(function () { return caches.match(e.request, { ignoreSearch: true }); }));
 });
 
+// الرسالة توصل مشفرة وفيها: t العنوان، b النص، tag، leave (طلب إجازة)
 self.addEventListener('push', function (e) {
-  var title = '📨 طلب إجازة جديد', body = 'ولي أمر أرسل طلب إجازة، اضغط حتى تراجعه', test = false;
-  e.waitUntil(caches.open('fd-push').then(function (c) {
-    var key = new URL('push-test', self.registration.scope).href;
-    return c.match(key).then(function (r) {
-      if (!r) return;
-      return r.text().then(function (t) {
-        c.delete(key);
-        if (Date.now() - Number(t) < 5 * 60000) { test = true; title = '✅ الإشعارات شغالة'; body = 'هيچ راح يوصلك إشعار من يجي طلب إجازة جديد'; }
-      });
-    });
-  }).catch(function () {}).then(function () {
-    return self.registration.showNotification(title, { body: body, icon: 'icon.png', badge: 'icon.png', tag: test ? 'test' : 'leave', renotify: true, lang: 'ar', dir: 'rtl', data: { leave: !test } });
-  }));
+  var m = null;
+  try { m = e.data && e.data.json(); } catch (x) {}
+  if (!m || !m.t) m = { t: '📨 طلب إجازة جديد', b: 'ولي أمر أرسل طلب إجازة، اضغط حتى تراجعه', tag: 'leave', leave: 1 };
+  e.waitUntil(self.registration.showNotification(m.t, { body: m.b || '', icon: 'icon.png', badge: 'icon.png', tag: m.tag || 'news', renotify: true, lang: 'ar', dir: 'rtl', data: { leave: !!m.leave } }));
 });
 
 self.addEventListener('notificationclick', function (e) {

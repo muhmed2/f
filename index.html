@@ -30,7 +30,7 @@
 </head>
 <body>
 <iframe id="app" title="متوسطة الفردوس" allow="camera; microphone; clipboard-read; clipboard-write; fullscreen; geolocation; web-share"></iframe>
-<div class="pill" id="bell" hidden><button id="bellOn">🔔 فعّل إشعارات طلبات الإجازة</button><button class="x" id="bellX">✕</button></div>
+<div class="pill" id="bell" hidden><button id="bellOn">🔔 فعّل إشعارات النظام</button></div>
 <div id="toast" hidden></div>
 <div class="box" id="tip" hidden><div>
   <h3>🔔 الإشعارات بالآيفون</h3>
@@ -38,7 +38,7 @@
   <ol>
     <li>اضغط زر المشاركة ⬆️ جوه بسفاري.</li>
     <li>اختار «إضافة إلى الشاشة الرئيسية».</li>
-    <li>افتح النظام من الأيقونة الجديدة، وسجل دخولك، واضغط 🔔 مرة ثانية.</li>
+    <li>افتح النظام من الأيقونة الجديدة، واضغط 🔔 مرة ثانية.</li>
   </ol>
   <button onclick="this.closest('.box').hidden = true">تمام</button>
 </div></div>
@@ -90,27 +90,25 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
     for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
     return out;
   }
-  function later() { return Date.now() - Number(localStorage.getItem('fdBellLater') || 0) < 3 * 86400000; }
-  function bell(show) { $('bell').hidden = !show || later(); }
+  // الجرس يبقى ظاهر لحد ما الشخص يفعّل الإشعارات (ما ينشال)
+  function bell(show) { $('bell').hidden = !show; }
 
-  // الصفحة الداخلية (نظام كوكل) تخبرنا إذا المدرس عنده صلاحية طلبات الإجازة
+  // الصفحة الداخلية (نظام كوكل) تعطينا مفتاح الإشعارات، وتخبرنا إذا الداخل عنده صلاحية طلبات الإجازة
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!/^https:\/\/[\w.-]+\.googleusercontent\.com$/.test(ev.origin) || !d.fd) return;
     if (d.fd === 'ready') { inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi' }); return; }
     if (ev.source !== inner) return;
     if (d.fd === 'user') {
-      key = d.ok && d.key ? d.key : null;
+      key = d.key || null;
       if (!key) { bell(false); return; }
-      openLeave();
+      if (d.leave) openLeave();
       if (canPush && Notification.permission === 'granted') {
         // مفعّل من قبل: نجدد تسجيل الجهاز بصمت
         whenReady(function () {
-          reg.pushManager.getSubscription().then(function (s) { if (s) send({ fd: 'sub', ep: s.endpoint }); else bell(true); });
+          reg.pushManager.getSubscription().then(function (s) { if (s) send({ fd: 'sub', sub: s.toJSON() }); else bell(true); });
         });
-      } else if (canPush && Notification.permission === 'default') bell(true);
-      else if (ios && !standalone) bell(true);
-      else bell(false);
+      } else bell(canPush || ios);
     }
     if (d.fd === 'saved' && d.test) {
       if (d.error) toast('⚠️ ما تفعّلت: ' + d.error, 12000);
@@ -119,27 +117,40 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
   });
   function whenReady(fn) { if (reg) fn(); else if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(function (r) { reg = r; fn(); }); }
 
-  $('bellX').onclick = function () { localStorage.setItem('fdBellLater', String(Date.now())); bell(false); };
+  // عامل الخلفية: إذا بعده ما جاهز نسجله هسه وننتظره (أقصى شي ١٥ ثانية)
+  function getReg() {
+    if (reg) return Promise.resolve(reg);
+    var sw = navigator.serviceWorker;
+    return Promise.race([
+      sw.getRegistration().then(function (r) { return r || sw.register('sw.js'); }).then(function () { return sw.ready; }),
+      new Promise(function (ok, bad) { setTimeout(function () { bad(new Error('عامل الخلفية ما اشتغل')); }, 15000); })
+    ]).then(function (r) { reg = r; return r; });
+  }
   $('bellOn').onclick = function () {
     if (ios && (!standalone || !canPush)) { $('tip').hidden = false; return; }
     if (!canPush) { toast('هذا المتصفح ما يدعم الإشعارات، جرّب كروم أو سفاري'); return; }
-    if (!reg || !key) { toast('لحظة، النظام بعده يحمّل… جرّب مرة ثانية'); return; }
+    if (!key) { toast('سجّل دخولك لو انتظر ثواني حتى يكمل تحميل النظام'); return; }
+    toast('⏳ لحظة…', 20000);
+    // الإذن أول شي من نفس الضغطة (الآيفون يحتاج هيچ)، وبعدين الاشتراك
+    var ask = Notification.permission === 'granted' ? Promise.resolve('granted') : new Promise(function (ok) { var r = Notification.requestPermission(ok); if (r && r.then) r.then(ok); });
     var opts = { userVisibleOnly: true, applicationServerKey: b64(key) };
-    // الاشتراك مباشرة من الضغطة (الآيفون يحتاج هيچ)
-    reg.pushManager.subscribe(opts).catch(function (err) {
-      return reg.pushManager.getSubscription().then(function (old) {
-        if (!old) throw err;
-        return old.unsubscribe().then(function () { return reg.pushManager.subscribe(opts); });
+    ask.then(function (perm) {
+      if (perm !== 'granted') throw new Error('denied');
+      return getReg();
+    }).then(function (r) {
+      return r.pushManager.subscribe(opts).catch(function (err) {
+        return r.pushManager.getSubscription().then(function (old) {
+          if (!old) throw err;
+          return old.unsubscribe().then(function () { return r.pushManager.subscribe(opts); });
+        });
       });
     }).then(function (s) {
       bell(false);
-      return caches.open('fd-push').then(function (c) { return c.put(new URL('push-test', reg.scope).href, new Response(String(Date.now()))); }).catch(function () {}).then(function () {
-        send({ fd: 'sub', ep: s.endpoint, test: true });
-        toast('⏳ دا أسجل جهازك…');
-      });
-    }).catch(function () {
-      if (Notification.permission === 'denied') toast('الإشعارات مرفوضة. فعّلها من إعدادات الجهاز لهذا التطبيق وارجع جرّب', 12000);
-      else toast('⚠️ ما كدرت أفعّل الإشعارات، جرّب مرة ثانية', 8000);
+      send({ fd: 'sub', sub: s.toJSON(), test: true });
+      toast('⏳ دا أسجل جهازك…');
+    }).catch(function (e) {
+      if (Notification.permission === 'denied' || (e && e.message === 'denied')) toast('الإشعارات مرفوضة. فعّلها من الإعدادات ← الإشعارات ← الفردوس، وارجع جرّب', 12000);
+      else toast('⚠️ ما كدرت أفعّل الإشعارات: ' + ((e && e.message) || e), 15000);
     });
   };
 })();
