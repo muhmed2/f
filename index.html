@@ -32,6 +32,11 @@
 <iframe id="app" title="متوسطة الفردوس" allow="camera; microphone; clipboard-read; clipboard-write; fullscreen; geolocation; web-share"></iframe>
 <div class="pill" id="bell" hidden><button id="bellOn">🔔 فعّل إشعارات النظام</button></div>
 <div id="toast" hidden></div>
+<div class="box" id="file" hidden><div>
+  <h3 id="fileName"></h3>
+  <button id="fileShare">📤 حفظ أو إرسال (واتساب، الملفات، طباعة)</button>
+  <button id="fileClose" style="background:#eef3f7;color:#234">إغلاق</button>
+</div></div>
 <div class="box" id="tip" hidden><div>
   <h3>🔔 الإشعارات بالآيفون</h3>
   الآيفون يطلع الإشعارات بس إذا ضفت النظام للشاشة الرئيسية:
@@ -112,11 +117,32 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
         });
       } else bell(canPush || ios);
     }
+    // ملف (PDF أو وورد) من النظام: نحفظه أو نرسله من هنا، لأن التنزيل من داخل الإطار يعلّك الآيفون
+    if (d.fd === 'file' && d.bytes && d.name) { showFile(d); return; }
     if (d.fd === 'saved' && d.test) {
       if (d.error) toast('⚠️ ما تفعّلت: ' + d.error, 12000);
       else toast('✅ تفعّلت الإشعارات. راح يوصلك هسه إشعار تجربة.', 8000);
     }
   });
+  var cur = null;
+  function showFile(d) {
+    cur = new File([d.bytes], String(d.name), { type: d.type || 'application/octet-stream' });
+    $('fileName').textContent = '📄 ' + cur.name;
+    $('file').hidden = false;
+  }
+  function saveLink(f) {
+    var a = document.createElement('a'), u = URL.createObjectURL(f);
+    a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 120000);
+  }
+  $('fileShare').onclick = function () {
+    if (!cur) return;
+    var f = cur;
+    if (navigator.canShare && navigator.share && navigator.canShare({ files: [f] })) {
+      navigator.share({ files: [f], title: f.name }).then(function () { $('file').hidden = true; }, function (e) { if (e && e.name !== 'AbortError') saveLink(f); });
+    } else saveLink(f);
+  };
+  $('fileClose').onclick = function () { $('file').hidden = true; };
   var KEEP = ['session', 'teacherName', 'teacherData'];
   function keep() { var o = {}; KEEP.forEach(function (k) { try { var v = localStorage.getItem('fdk_' + k); if (v) o[k] = v; } catch (e) {} }); return o; }
   function whenReady(fn) { if (reg) fn(); else if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(function (r) { reg = r; fn(); }); }
