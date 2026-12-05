@@ -50,7 +50,7 @@
 </div></div>
 <script>
 // ⬇️⬇️ الصق رابط النظام (رابط كوكل اللي ينتهي بـ /exec) بين العلامتين ⬇️⬇️
-var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSVOAtuImWQWRI5L5aZdUyL7isnTVPngKdZbjOuquPDsZe5Q/exec';
+var EXEC_URL = '';
 // ⬆️⬆️ بس هذا السطر يتغير ⬆️⬆️
 </script>
 <script>
@@ -97,8 +97,10 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!/^https:\/\/[\w.-]+\.googleusercontent\.com$/.test(ev.origin) || !d.fd) return;
-    if (d.fd === 'ready') { inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi' }); return; }
+    if (d.fd === 'ready') { inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi', keep: keep() }); return; }
     if (ev.source !== inner) return;
+    // تسجيل الدخول ينحفظ هنا، لأن الآيفون يمسح ذاكرة الصفحة الداخلية من يتسكر التطبيق
+    if (d.fd === 'keep' && KEEP.indexOf(d.k) !== -1) { try { if (d.v) localStorage.setItem('fdk_' + d.k, String(d.v)); else localStorage.removeItem('fdk_' + d.k); } catch (e) {} return; }
     if (d.fd === 'user') {
       key = d.key || null;
       if (!key) { bell(false); return; }
@@ -115,6 +117,8 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
       else toast('✅ تفعّلت الإشعارات. راح يوصلك هسه إشعار تجربة.', 8000);
     }
   });
+  var KEEP = ['session', 'teacherName', 'teacherData'];
+  function keep() { var o = {}; KEEP.forEach(function (k) { try { var v = localStorage.getItem('fdk_' + k); if (v) o[k] = v; } catch (e) {} }); return o; }
   function whenReady(fn) { if (reg) fn(); else if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(function (r) { reg = r; fn(); }); }
 
   // عامل الخلفية: إذا بعده ما جاهز نسجله هسه وننتظره (أقصى شي ١٥ ثانية)
