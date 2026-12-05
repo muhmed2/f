@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>متوسطة الفردوس للبنين</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="الفردوس">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#7fceff">
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; }
+  #app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; border: 0; }
+  .pill { position: fixed; left: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 5; display: flex; gap: 6px; align-items: center; padding: 6px; background: #fff; border: 1px solid #cfdde9; border-radius: 22px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+  .pill button { margin: 0; padding: 9px 14px; font: inherit; font-size: 15px; border: 0; border-radius: 18px; background: #0c6fb8; color: #fff; }
+  .pill button.x { padding: 9px 11px; background: #eef3f7; color: #445; }
+  .box { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(0,0,0,.45); }
+  .box > div { max-width: 420px; padding: 18px; background: #fff; border-radius: 18px; line-height: 1.8; font-size: 16px; }
+  .box h3 { margin: 0 0 8px; }
+  .box ol { margin: 6px 0; padding-right: 20px; }
+  .box input { box-sizing: border-box; width: 100%; padding: 10px; margin: 8px 0; font-size: 15px; direction: ltr; }
+  .box button { width: 100%; margin-top: 8px; padding: 11px; font: inherit; border: 0; border-radius: 12px; background: #0c6fb8; color: #fff; }
+  #toast { position: fixed; right: 12px; left: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 8; padding: 12px; text-align: center; background: #1f2d3a; color: #fff; border-radius: 14px; font-size: 15px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<iframe id="app" title="متوسطة الفردوس" allow="camera; microphone; clipboard-read; clipboard-write; fullscreen; geolocation; web-share"></iframe>
+<div class="pill" id="bell" hidden><button id="bellOn">🔔 فعّل إشعارات طلبات الإجازة</button><button class="x" id="bellX">✕</button></div>
+<div id="toast" hidden></div>
+<div class="box" id="tip" hidden><div>
+  <h3>🔔 الإشعارات بالآيفون</h3>
+  الآيفون يطلع الإشعارات بس إذا ضفت النظام للشاشة الرئيسية:
+  <ol>
+    <li>اضغط زر المشاركة ⬆️ جوه بسفاري.</li>
+    <li>اختار «إضافة إلى الشاشة الرئيسية».</li>
+    <li>افتح النظام من الأيقونة الجديدة، وسجل دخولك، واضغط 🔔 مرة ثانية.</li>
+  </ol>
+  <button onclick="this.closest('.box').hidden = true">تمام</button>
+</div></div>
+<div class="box" id="setup" hidden><div>
+  <h3>رابط النظام</h3>
+  الصق رابط النظام اللي ينتهي بـ ‎/exec‎ (هذا بس للتجربة على هذا الجهاز، الأفضل تحطه بملف index.html):
+  <input id="setupUrl" placeholder="https://script.google.com/macros/s/.../exec">
+  <button id="setupGo">فتح</button>
+</div></div>
+<script>
+// ⬇️⬇️ الصق رابط النظام (رابط كوكل اللي ينتهي بـ /exec) بين العلامتين ⬇️⬇️
+var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSVOAtuImWQWRI5L5aZdUyL7isnTVPngKdZbjOuquPDsZe5Q/exec';
+// ⬆️⬆️ بس هذا السطر يتغير ⬆️⬆️
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var exec = (window.EXEC_URL || '').trim() || localStorage.getItem('fdExec') || '';
+  var ok = function (u) { return /^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/(exec|dev)$/.test(u); };
+  if (!ok(exec)) {
+    $('setup').hidden = false;
+    $('setupGo').onclick = function () {
+      var u = $('setupUrl').value.trim().split('?')[0];
+      if (!ok(u)) { alert('الرابط لازم يبدي بـ https://script.google.com وينتهي بـ /exec'); return; }
+      localStorage.setItem('fdExec', u); location.reload();
+    };
+    return;
+  }
+  $('app').src = exec;
+
+  var ua = navigator.userAgent;
+  var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  var inner = null, innerOrigin = '', key = null, reg = null, wantOpen = /[?&]leave=1/.test(location.search), timer = 0;
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (r) { reg = r; }).catch(function () {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.fd === 'open') { wantOpen = true; openLeave(); } });
+
+  function toast(text, ms) {
+    var t = $('toast'); t.textContent = text; t.hidden = false;
+    clearTimeout(timer); timer = setTimeout(function () { t.hidden = true; }, ms || 6000);
+  }
+  function send(m) { if (inner) inner.postMessage(m, innerOrigin); }
+  function openLeave() { if (wantOpen && key) { wantOpen = false; send({ fd: 'open' }); } }
+  function b64(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '==='.slice((s.length + 3) % 4);
+    var raw = atob(s), out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function later() { return Date.now() - Number(localStorage.getItem('fdBellLater') || 0) < 3 * 86400000; }
+  function bell(show) { $('bell').hidden = !show || later(); }
+
+  // الصفحة الداخلية (نظام كوكل) تخبرنا إذا المدرس عنده صلاحية طلبات الإجازة
+  window.addEventListener('message', function (ev) {
+    var d = ev.data || {};
+    if (!/^https:\/\/[\w.-]+\.googleusercontent\.com$/.test(ev.origin) || !d.fd) return;
+    if (d.fd === 'ready') { inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi' }); return; }
+    if (ev.source !== inner) return;
+    if (d.fd === 'user') {
+      key = d.ok && d.key ? d.key : null;
+      if (!key) { bell(false); return; }
+      openLeave();
+      if (canPush && Notification.permission === 'granted') {
+        // مفعّل من قبل: نجدد تسجيل الجهاز بصمت
+        whenReady(function () {
+          reg.pushManager.getSubscription().then(function (s) { if (s) send({ fd: 'sub', ep: s.endpoint }); else bell(true); });
+        });
+      } else if (canPush && Notification.permission === 'default') bell(true);
+      else if (ios && !standalone) bell(true);
+      else bell(false);
+    }
+    if (d.fd === 'saved' && d.test) {
+      if (d.error) toast('⚠️ ما تفعّلت: ' + d.error, 12000);
+      else toast('✅ تفعّلت الإشعارات. راح يوصلك هسه إشعار تجربة.', 8000);
+    }
+  });
+  function whenReady(fn) { if (reg) fn(); else if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(function (r) { reg = r; fn(); }); }
+
+  $('bellX').onclick = function () { localStorage.setItem('fdBellLater', String(Date.now())); bell(false); };
+  $('bellOn').onclick = function () {
+    if (ios && (!standalone || !canPush)) { $('tip').hidden = false; return; }
+    if (!canPush) { toast('هذا المتصفح ما يدعم الإشعارات، جرّب كروم أو سفاري'); return; }
+    if (!reg || !key) { toast('لحظة، النظام بعده يحمّل… جرّب مرة ثانية'); return; }
+    var opts = { userVisibleOnly: true, applicationServerKey: b64(key) };
+    // الاشتراك مباشرة من الضغطة (الآيفون يحتاج هيچ)
+    reg.pushManager.subscribe(opts).catch(function (err) {
+      return reg.pushManager.getSubscription().then(function (old) {
+        if (!old) throw err;
+        return old.unsubscribe().then(function () { return reg.pushManager.subscribe(opts); });
+      });
+    }).then(function (s) {
+      bell(false);
+      return caches.open('fd-push').then(function (c) { return c.put(new URL('push-test', reg.scope).href, new Response(String(Date.now()))); }).catch(function () {}).then(function () {
+        send({ fd: 'sub', ep: s.endpoint, test: true });
+        toast('⏳ دا أسجل جهازك…');
+      });
+    }).catch(function () {
+      if (Notification.permission === 'denied') toast('الإشعارات مرفوضة. فعّلها من إعدادات الجهاز لهذا التطبيق وارجع جرّب', 12000);
+      else toast('⚠️ ما كدرت أفعّل الإشعارات، جرّب مرة ثانية', 8000);
+    });
+  };
+})();
+</script>
+</body>
+</html>
