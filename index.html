@@ -147,7 +147,7 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
     } else saveLink(f);
   };
   $('fileClose').onclick = function () { $('file').hidden = true; };
-  var KEEP = ['session', 'teacherName', 'teacherData'];
+  var KEEP = ['session', 'teacherName', 'teacherData', 'myReqs'];
   function keep() { var o = {}; KEEP.forEach(function (k) { try { var v = localStorage.getItem('fdk_' + k); if (v) o[k] = v; } catch (e) {} }); return o; }
   function whenReady(fn) { if (reg) fn(); else if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(function (r) { reg = r; fn(); }); }
 
