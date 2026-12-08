@@ -29,6 +29,11 @@
   body.bellOn #app { height: calc(100% - 58px - env(safe-area-inset-bottom)); bottom: auto; }
   #bell.pill { right: 0; left: 0; bottom: 0; justify-content: center; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); box-sizing: border-box; height: calc(58px + env(safe-area-inset-bottom)); border-radius: 0; border: 0; border-top: 1px solid #cfdde9; box-shadow: 0 -2px 10px rgba(0,0,0,.1); }
   body.bellOn #toast { bottom: calc(70px + env(safe-area-inset-bottom)); }
+  /* الأزرار: الضغطة تشتغل حتى لو طوّلت، بدون قائمة نسخ/ترجمة سفاري */
+  .pill, .pill button, .box button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  /* سفاري (مو من الشاشة الرئيسية): أول ضغطة بأسفل الشاشة تطلع شريط سفاري، فنرفع الجرس شوية */
+  body.iosweb #bell.pill { height: calc(80px + env(safe-area-inset-bottom)); padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+  body.bellOn.iosweb #app { height: calc(100% - 80px - env(safe-area-inset-bottom)); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -81,6 +86,7 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
   var ua = navigator.userAgent;
   var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (ios && !standalone) document.body.classList.add('iosweb');
   var canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   var inner = null, innerOrigin = '', key = null, reg = null, wantOpen = /[?&]leave=1/.test(location.search), timer = 0;
 
@@ -106,8 +112,10 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!/^https:\/\/[\w.-]+\.googleusercontent\.com$/.test(ev.origin) || !d.fd) return;
-    if (d.fd === 'ready') { inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi', keep: keep() }); return; }
+    if (d.fd === 'ready') { inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi', keep: keep(), mic: !!SR }); return; }
     if (ev.source !== inner) return;
+    if (d.fd === 'listen') { listen(d.lang); return; }
+    if (d.fd === 'stop') { stopMic(); return; }
     // تسجيل الدخول ينحفظ هنا، لأن الآيفون يمسح ذاكرة الصفحة الداخلية من يتسكر التطبيق
     if (d.fd === 'keep' && KEEP.indexOf(d.k) !== -1) { try { if (d.v) localStorage.setItem('fdk_' + d.k, String(d.v)); else localStorage.removeItem('fdk_' + d.k); } catch (e) {} return; }
     if (d.fd === 'user') {
@@ -128,6 +136,32 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
       else toast('✅ تفعّلت الإشعارات. راح يوصلك هسه إشعار تجربة.', 8000);
     }
   });
+  // ===== المايك (إدخال الدرجات والأسئلة بالصوت): إطار كوكل ما يسمح بالمايك، فنسمع هنا ونرجع الكلام للنظام =====
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
+  var MIC_NO = { 'not-allowed': 'ما سمحت للمايك', 'service-not-allowed': 'المتصفح ما يدعم السماع', 'audio-capture': 'المايك مشغول أو ما موجود', 'language-not-supported': 'المتصفح ما يدعم العربي' };
+  function stopMic() { var r = rec; rec = null; if (r) try { r.abort(); } catch (e) {} }
+  function listen(lang) {
+    stopMic();
+    if (!SR) { send({ fd: 'heard', list: [], fail: MIC_NO['service-not-allowed'], typed: true }); return; }
+    var r = new SR(), done = false;
+    rec = r;
+    r.lang = lang || 'ar-IQ'; r.continuous = false; r.interimResults = false; r.maxAlternatives = 5;
+    function out(m) { if (rec !== r || done) return; done = true; send(m); }
+    r.onstart = function () { if (rec === r) send({ fd: 'micReady' }); };
+    r.onresult = function (e) {
+      var res = e.results[e.results.length - 1], list = [];
+      for (var i = 0; i < res.length; i++) if (res[i].transcript.trim()) list.push(res[i].transcript.trim());
+      out({ fd: 'heard', list: list });
+    };
+    r.onerror = function (e) {
+      if (e.error === 'aborted') return;
+      if (MIC_NO[e.error]) out({ fd: 'heard', list: [], fail: MIC_NO[e.error], typed: true });
+      else if (e.error === 'network') out({ fd: 'heard', list: [], fail: 'السماع يحتاج انترنت' });
+      else out({ fd: 'heard', list: [] }); // ما سمع شي: النظام يعيد
+    };
+    r.onend = function () { out({ fd: 'heard', list: [] }); if (rec === r) rec = null; };
+    try { r.start(); } catch (e) { out({ fd: 'heard', list: [], fail: MIC_NO['service-not-allowed'], typed: true }); }
+  }
   var cur = null;
   function showFile(d) {
     cur = new File([d.bytes], String(d.name), { type: d.type || 'application/octet-stream' });
@@ -160,7 +194,20 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
       new Promise(function (ok, bad) { setTimeout(function () { bad(new Error('عامل الخلفية ما اشتغل')); }, 15000); })
     ]).then(function (r) { reg = r; return r; });
   }
-  $('bellOn').onclick = function () {
+  // الضغطة تشتغل من لمسة الإصبع نفسها (حتى الضغطة الطويلة)، وبدون تكرار ويا click
+  function tap(btn, fn) {
+    var last = 0, sx = 0, sy = 0;
+    btn.addEventListener('touchstart', function (e) { var p = e.touches[0]; sx = p.clientX; sy = p.clientY; }, { passive: true });
+    btn.addEventListener('touchend', function (e) {
+      var p = e.changedTouches[0];
+      if (Math.abs(p.clientX - sx) > 20 || Math.abs(p.clientY - sy) > 20) return;
+      e.preventDefault(); last = Date.now(); fn();
+    });
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    btn.addEventListener('click', function () { if (Date.now() - last > 800) fn(); });
+  }
+  tap($('bellOn'), bellClick);
+  function bellClick() {
     if (ios && (!standalone || !canPush)) { $('tip').hidden = false; return; }
     if (!canPush) { toast('هذا المتصفح ما يدعم الإشعارات، جرّب كروم أو سفاري'); return; }
     if (!key) { toast('سجّل دخولك لو انتظر ثواني حتى يكمل تحميل النظام'); return; }
@@ -186,7 +233,7 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
       if (Notification.permission === 'denied' || (e && e.message === 'denied')) toast('الإشعارات مرفوضة. فعّلها من الإعدادات ← الإشعارات ← الفردوس، وارجع جرّب', 12000);
       else toast('⚠️ ما كدرت أفعّل الإشعارات: ' + ((e && e.message) || e), 15000);
     });
-  };
+  }
 })();
 </script>
 </body>
