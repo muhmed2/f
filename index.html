@@ -112,7 +112,7 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!/^https:\/\/[\w.-]+\.googleusercontent\.com$/.test(ev.origin) || !d.fd) return;
-    if (d.fd === 'ready') { inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi', keep: keep(), mic: !!SR }); return; }
+    if (d.fd === 'ready') { inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi', keep: keep(), mic: !!SR && !ios }); return; }
     if (ev.source !== inner) return;
     if (d.fd === 'listen') { listen(d.lang); return; }
     if (d.fd === 'stop') { stopMic(); return; }
@@ -137,6 +137,7 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
     }
   });
   // ===== المايك (إدخال الدرجات والأسئلة بالصوت): إطار كوكل ما يسمح بالمايك، فنسمع هنا ونرجع الكلام للنظام =====
+  // الآيفون: سفاري يشغّل المايك بس ما يرجع كلام، فيبقى على مايك الكيبورد (يشتغل زين)
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
   var MIC_NO = { 'not-allowed': 'ما سمحت للمايك', 'service-not-allowed': 'المتصفح ما يدعم السماع', 'audio-capture': 'المايك مشغول أو ما موجود', 'language-not-supported': 'المتصفح ما يدعم العربي' };
   function stopMic() { var r = rec; rec = null; if (r) try { r.abort(); } catch (e) {} }
