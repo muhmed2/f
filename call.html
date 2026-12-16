@@ -54,6 +54,7 @@
   <div id="msg"></div>
 </div>
 <div id="bar">📞 <span id="barT">مكالمة</span> — ارجع للمكالمة</div>
+<link rel="preconnect" href="https://www.gstatic.com">
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -92,7 +93,9 @@
   $('end').addEventListener('click', function () { finish('انتهت المكالمة'); });
   window.addEventListener('pagehide', function () { if (!over) finish(''); });
 
-  // ----- الدخول والمايك -----
+  // ----- الدخول والمايك (المايك يبدي بنفس الوقت ويا الدخول، حتى ما ننتظر واحد ورا الثاني) -----
+  var micP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+  micP.catch(function () {});
   var app = firebase.initializeApp({ apiKey: P.a, databaseURL: P.b, projectId: P.p });
   if (P.e) { app.database().useEmulator(P.e.host, P.e.db); app.auth().useEmulator('http://' + P.e.host + ':' + P.e.auth); }
   app.auth().setPersistence('none').then(function () { return app.auth().signInWithCustomToken(P.k); }).then(function () {
@@ -100,11 +103,11 @@
     return call.once('value');
   }).then(function (s) {
     info = s.val();
-    if (!info || info.end) { finish('انتهت المكالمة'); return; }
+    if (!info || info.end) { micP.then(function (st) { st.getTracks().forEach(function (t) { t.stop(); }); }, function () {}); finish('انتهت المكالمة'); return; }
     paintStatic();
     say(P.m === 'out' ? 'جاري الاتصال… يرن' : 'جاري الربط…');
     if (P.m === 'out') ringBack(true);
-    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    return micP;
   }).then(function (st) {
     if (!st || over) { if (st) st.getTracks().forEach(function (t) { t.stop(); }); return; }
     stream = st;
@@ -162,7 +165,7 @@
     });
   }
   function pcFor(u) {
-    var pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }].concat(P.r || []) });
+    var pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }].concat(P.r || []), bundlePolicy: 'max-bundle', iceCandidatePoolSize: 2 });
     var x = peers[u] = { pc: pc, q: [], up: false };
     stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
     pc.onicecandidate = function (e) { if (e.candidate) send(u, { c: JSON.stringify(e.candidate) }); };
