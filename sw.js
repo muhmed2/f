@@ -1,5 +1,5 @@
 // عامل الخلفية: يستلم إشعارات النظام حتى لو التطبيق مسدود
-var V = 'fd-v2';
+var V = 'fd-v3';
 self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(V).then(function (c) { return c.addAll(['./', 'manifest.json', 'icon.png']); }).catch(function () {}));
@@ -24,14 +24,17 @@ self.addEventListener('push', function (e) {
   var m = null;
   try { m = e.data && e.data.json(); } catch (x) {}
   if (!m || !m.t) m = { t: '📨 طلب إجازة جديد', b: 'ولي أمر أرسل طلب إجازة، اضغط حتى تراجعه', tag: 'leave', leave: 1 };
-  e.waitUntil(self.registration.showNotification(m.t, { body: m.b || '', icon: 'icon.png', badge: 'icon.png', tag: m.tag || 'news', renotify: true, lang: 'ar', dir: 'rtl', data: { leave: !!m.leave } }));
+  e.waitUntil(self.registration.showNotification(m.t, { body: m.b || '', icon: 'icon.png', badge: 'icon.png', tag: m.tag || 'news', renotify: true, lang: 'ar', dir: 'rtl', data: { leave: !!m.leave, go: m.g || '' } }));
 });
 
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
-  var leave = e.notification.data && e.notification.data.leave;
+  var leave = e.notification.data && e.notification.data.leave, go = (e.notification.data && e.notification.data.go) || '';
+  var to = leave ? './?leave=1' : go ? './?go=' + encodeURIComponent(go) : './';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    // جولة ١٥٩: الإشعار يودي لمكان المنشور
+    if (list.length && go && list[0].navigate) return list[0].navigate(to).then(function (w) { return (w || list[0]).focus(); }, function () { return self.clients.openWindow(to); });
     if (list.length) { var w = list[0]; if (leave) w.postMessage({ fd: 'open' }); return w.focus(); }
-    return self.clients.openWindow(leave ? './?leave=1' : './');
+    return self.clients.openWindow(to);
   }));
 });
