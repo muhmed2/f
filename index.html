@@ -81,7 +81,9 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
     };
     return;
   }
-  $('app').src = exec;
+  // جولة ١٥٩: الإشعار ينداس فيفتح المنشور نفسه (?go=نوع:رقم)
+  var go = (location.search.match(/[?&]go=([^&]+)/) || [])[1] || '';
+  $('app').src = exec + (go ? '?go=' + go : '');
 
   var ua = navigator.userAgent;
   var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -131,10 +133,29 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
     }
     // ملف (PDF أو وورد) من النظام: نحفظه أو نرسله من هنا، لأن التنزيل من داخل الإطار يعلّك الآيفون
     if (d.fd === 'file' && d.bytes && d.name) { showFile(d); return; }
+    // جولة ١٦٠: المكالمة الصوتية تنفتح بإطار فوق النظام (الصوت يشتغل هنا مو داخل إطار كوكل)
+    if (d.fd === 'call' && typeof d.url === 'string' && d.url.indexOf(CALL_URL + '#') === 0) { openCall(d.url); return; }
     if (d.fd === 'saved' && d.test) {
       if (d.error) toast('⚠️ ما تفعّلت: ' + d.error, 12000);
       else toast('✅ تفعّلت الإشعارات. راح يوصلك هسه إشعار تجربة.', 8000);
     }
+  });
+  // ===== المكالمة الصوتية (جولة ١٦٠) =====
+  var CALL_URL = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'call.html', callFrame = null;
+  function openCall(url) {
+    if (callFrame) { toast('عندك مكالمة شغالة', 4000); return; }
+    callFrame = document.createElement('iframe');
+    callFrame.setAttribute('allow', 'microphone; autoplay; screen-wake-lock');
+    callFrame.style.cssText = 'position:fixed;left:0;right:0;top:0;width:100%;height:100%;border:0;z-index:50;background:#0a2a4c';
+    callFrame.src = url;
+    document.body.appendChild(callFrame);
+  }
+  window.addEventListener('message', function (ev) {
+    if (!callFrame || ev.source !== callFrame.contentWindow || ev.origin !== location.origin) return;
+    var c = (ev.data || {}).fdc;
+    if (c === 'close') { callFrame.remove(); callFrame = null; }
+    if (c === 'min') callFrame.style.height = 'calc(56px + env(safe-area-inset-top))';
+    if (c === 'max') { callFrame.style.height = '100%'; callFrame.contentWindow.postMessage({ fdc: 'max' }, location.origin); }
   });
   // ===== المايك (إدخال الدرجات والأسئلة بالصوت): إطار كوكل ما يسمح بالمايك، فنسمع هنا ونرجع الكلام للنظام =====
   // الآيفون: سفاري يشغّل المايك بس ما يرجع كلام، فيبقى على مايك الكيبورد (يشتغل زين)
