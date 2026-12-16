@@ -103,6 +103,7 @@
     if (!info || info.end) { finish('انتهت المكالمة'); return; }
     paintStatic();
     say(P.m === 'out' ? 'جاري الاتصال… يرن' : 'جاري الربط…');
+    if (P.m === 'out') ringBack(true);
     return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
   }).then(function (st) {
     if (!st || over) { if (st) st.getTracks().forEach(function (t) { t.stop(); }); return; }
@@ -173,7 +174,7 @@
     };
     pc.onconnectionstatechange = function () {
       var s = pc.connectionState;
-      if (s === 'connected') { x.up = true; if (!ever) { ever = true; began = Date.now(); clearTimeout(waitT); $('app').classList.remove('ring'); startTick(); } }
+      if (s === 'connected') { x.up = true; if (!ever) { ever = true; ringBack(false); began = Date.now(); clearTimeout(waitT); $('app').classList.remove('ring'); startTick(); } }
       if (s === 'failed') { say('⚠️ ما وصل الصوت (الشبكة صعبة)'); }
       grid();
     };
@@ -218,10 +219,21 @@
   }
 
   // ----- النهاية: سجل «آخر المكالمات» لي، وإذا آخر واحد يسد المكالمة -----
+  // نغمة الانتظار عند المتصل (توت… توت…) لحد ما يرد الطرف الثاني
+  var rb = null;
+  function ringBack(on) {
+    if (!on) { if (rb) { clearInterval(rb.iv); try { rb.c.close(); } catch (e) {} rb = null; } return; }
+    if (rb) return;
+    try {
+      var c = new (window.AudioContext || window.webkitAudioContext)(); rb = { c: c };
+      var one = function () { if (c.state !== 'running') c.resume(); var t = c.currentTime; [0, .5].forEach(function (d) { var o = c.createOscillator(), g = c.createGain(); o.frequency.value = 425; g.gain.setValueAtTime(.0001, t + d); g.gain.exponentialRampToValueAtTime(.25, t + d + .03); g.gain.setValueAtTime(.25, t + d + .37); g.gain.exponentialRampToValueAtTime(.0001, t + d + .4); o.connect(g); g.connect(c.destination); o.start(t + d); o.stop(t + d + .42); }); };
+      one(); rb.iv = setInterval(one, 3000);
+    } catch (e) { rb = null; }
+  }
   function finish(text) {
     if (over) return;
     over = true;
-    clearInterval(tick); clearTimeout(waitT);
+    clearInterval(tick); clearTimeout(waitT); ringBack(false);
     Object.keys(peers).forEach(drop);
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
     if (text) { $('msg').textContent = text; say(''); }
