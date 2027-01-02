@@ -34,6 +34,10 @@
   /* سفاري (مو من الشاشة الرئيسية): أول ضغطة بأسفل الشاشة تطلع شريط سفاري، فنرفع الجرس شوية */
   body.iosweb #bell.pill { height: calc(80px + env(safe-area-inset-bottom)); padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
   body.bellOn.iosweb #app { height: calc(100% - 80px - env(safe-area-inset-bottom)); }
+  /* جولة ٢٥٤: شاشة «ما انفتح النظام» بدل الصفحة البيضة */
+  #lost { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 7; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: #eef5fb; color: #10284a; font-size: 18px; line-height: 1.8; }
+  #lost b { font-size: 21px; }
+  #lost button { padding: 13px 30px; font: inherit; font-weight: bold; border: 0; border-radius: 14px; background: #0c6fb8; color: #fff; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -41,6 +45,7 @@
 <iframe id="app" title="متوسطة الفردوس" allow="camera; microphone; clipboard-read; clipboard-write; fullscreen; geolocation; web-share"></iframe>
 <div class="pill" id="bell" hidden><button id="bellOn">🔔 فعّل إشعارات النظام</button></div>
 <div id="toast" hidden></div>
+<div id="lost" hidden><b>⚠️ النظام ما انفتح</b><span id="lostWhy">تأكد من النت وحاول مرة ثانية</span><button id="lostGo">🔄 إعادة المحاولة</button></div>
 <div class="box" id="file" hidden><div>
   <h3 id="fileName"></h3>
   <button id="fileShare">📤 حفظ أو إرسال (واتساب، الملفات، طباعة)</button>
@@ -84,6 +89,19 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
   // جولة ١٥٩: الإشعار ينداس فيفتح المنشور نفسه (?go=نوع:رقم)
   var go = (location.search.match(/[?&]go=([^&]+)/) || [])[1] || '';
   $('app').src = exec + (go ? '?go=' + go : '');
+  // جولة ٢٥٤: إذا صفحة النظام ما وصلت (نت مقطوع أو كوكل ما رد) تطلع رسالة وزر إعادة المحاولة بدل صفحة بيضة
+  var alive = false, lostT = 0;
+  function watch() {
+    clearTimeout(lostT);
+    lostT = setTimeout(function () {
+      if (alive) return;
+      $('lostWhy').textContent = navigator.onLine === false ? 'ماكو نت. شغّل النت وحاول مرة ثانية' : 'النت ضعيف أو السيرفر تأخر. حاول مرة ثانية';
+      $('lost').hidden = false;
+    }, navigator.onLine === false ? 1500 : 25000);
+  }
+  $('lostGo').onclick = function () { $('lost').hidden = true; $('app').src = 'about:blank'; setTimeout(function () { $('app').src = exec + (go ? '?go=' + go : ''); watch(); }, 50); };
+  window.addEventListener('online', function () { if (!alive && !$('lost').hidden) $('lostGo').onclick(); });
+  watch();
 
   var ua = navigator.userAgent;
   var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -114,7 +132,7 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbw9EFw-LDumnHV1I1FWPCxSV
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!/^https:\/\/[\w.-]+\.googleusercontent\.com$/.test(ev.origin) || !d.fd) return;
-    if (d.fd === 'ready') { inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi', keep: keep(), mic: !!SR && !ios }); return; }
+    if (d.fd === 'ready') { alive = true; clearTimeout(lostT); $('lost').hidden = true; inner = ev.source; innerOrigin = ev.origin; send({ fd: 'hi', keep: keep(), mic: !!SR && !ios }); return; }
     if (ev.source !== inner) return;
     if (d.fd === 'listen') { listen(d.lang); return; }
     if (d.fd === 'stop') { stopMic(); return; }
